@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lucky Wheel - Digital Way Class</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        :root {
+            --dark-red: #8b0000;
+            --gold: #ffd700;
+            --gold-light: #fff3a0;
+        }
+
+        body {
+            background: radial-gradient(circle, #4a0000 0%, #2a0000 100%);
+            color: white;
+            font-family: 'Pyidaungsu', sans-serif;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow-x: hidden;
+        }
+
+        .wheel-container {
+            position: relative;
+            width: 350px;
+            height: 350px;
+            margin: 20px auto;
+        }
+
+        #wheel {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            border: 8px solid var(--gold);
+            box-shadow: 0 0 20px rgba(255, 215, 0, 0.5);
+            transition: transform 5s cubic-bezier(0.15, 0, 0.15, 1);
+        }
+
+        .pointer {
+            position: absolute;
+            top: -20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 40px;
+            height: 40px;
+            background: var(--gold);
+            clip-path: polygon(50% 100%, 0 0, 100% 0);
+            z-index: 10;
+        }
+
+        .gold-button {
+            background: linear-gradient(145deg, #ffd700, #b8860b);
+            color: #4a0000;
+            font-weight: bold;
+            padding: 12px 30px;
+            border-radius: 50px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            transition: 0.3s;
+            text-transform: uppercase;
+        }
+
+        .gold-button:hover:not(:disabled) {
+            transform: scale(1.05);
+            box-shadow: 0 6px 20px rgba(255, 215, 0, 0.4);
+        }
+
+        .gold-button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .input-code {
+            background: rgba(45, 0, 0, 0.8);
+            border: 2px solid var(--gold);
+            color: white;
+            text-align: center;
+            padding: 12px;
+            border-radius: 12px;
+            outline: none;
+            width: 240px;
+            font-size: 1.5rem;
+            font-weight: bold;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.5);
+        }
+
+        #popup {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            color: black;
+            padding: 30px;
+            border-radius: 20px;
+            text-align: center;
+            z-index: 100;
+            box-shadow: 0 0 50px rgba(0,0,0,0.8);
+            border: 4px solid var(--gold);
+            width: 90%;
+            max-width: 400px;
+        }
+
+        .overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.8);
+            z-index: 90;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="mt-8 text-center">
+        <h1 class="text-3xl font-bold text-[var(--gold)] mb-2">Lucky Wheel</h1>
+        <p class="text-gray-300">Code ရိုက်ထည့်ပြီး ကံစမ်းပါ</p>
+    </div>
+
+    <div class="wheel-container">
+        <div class="pointer"></div>
+        <canvas id="wheel"></canvas>
+    </div>
+
+    <div class="flex flex-col items-center gap-4 mt-4">
+        <input type="text" id="couponCode" placeholder="Code ထည့်ပါ" class="input-code">
+        <button id="spinBtn" class="gold-button">SPIN လှည့်မည်</button>
+    </div>
+
+    <div id="statusMsg" class="mt-4 text-yellow-400 text-sm h-10 text-center px-4 leading-tight"></div>
+
+    <!-- Popup -->
+    <div class="overlay" id="overlay"></div>
+    <div id="popup">
+        <h2 class="text-2xl font-bold mb-4" id="popupTitle">ရလဒ်</h2>
+        <p class="text-lg mb-6" id="popupMsg"></p>
+        <button onclick="closePopup()" class="gold-button">ပိတ်မည်</button>
+    </div>
+
+    <!-- Footer -->
+    <footer class="mt-auto w-full bg-black/40 p-6 text-center border-t border-[var(--gold)]/30">
+        <div class="flex justify-center gap-6 mb-4">
+            <a href="https://t.me/yourtelegram" class="text-blue-400 underline" target="_blank">Telegram</a>
+            <a href="viber://chat?number=+959123456789" class="text-purple-400 underline">Viber</a>
+        </div>
+        <p class="text-xs text-gray-400">© 2024 Digital Way Class. All rights reserved.</p>
+    </footer>
+
+    <script>
+        const canvas = document.getElementById('wheel');
+        const ctx = canvas.getContext('2d');
+        const spinBtn = document.getElementById('spinBtn');
+        const couponInput = document.getElementById('couponCode');
+        const statusMsg = document.getElementById('statusMsg');
+        
+        // သင်ပေးထားတဲ့ URL
+        const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwXlDgwGrp00IRY3YcJ6EDY8owigLdfcgz0DGLt-2ajWk2lSBt_WRcg2KfhqJf4-wmt6g/exec';
+
+        const prizes = [
+            "ဗလာ", "ကား", "ဖုန်း", "လက်ဆောင်", "ဗလာ",
+            "ရွှေပြား", "ဗလာ", "နာရီ", "ဗလာ", "Power Bank", "ဗလာ"
+        ];
+        
+        const colors = ["#8b0000", "#b8860b", "#4a0000", "#ffd700", "#8b0000", "#b8860b", "#4a0000", "#ffd700", "#8b0000", "#b8860b", "#4a0000"];
+        const numPrizes = prizes.length;
+        const arc = (Math.PI * 2) / numPrizes;
+
+        function drawWheel() {
+            const size = canvas.width = canvas.height = 350;
+            const center = size / 2;
+            ctx.clearRect(0, 0, size, size);
+            for (let i = 0; i < numPrizes; i++) {
+                const angle = i * arc;
+                ctx.beginPath();
+                ctx.fillStyle = colors[i % colors.length];
+                ctx.moveTo(center, center);
+                ctx.arc(center, center, center - 10, angle, angle + arc);
+                ctx.lineTo(center, center);
+                ctx.fill();
+                ctx.strokeStyle = "rgba(255,215,0,0.5)";
+                ctx.stroke();
+
+                ctx.save();
+                ctx.translate(center, center);
+                ctx.rotate(angle + arc / 2);
+                ctx.textAlign = "right";
+                ctx.fillStyle = "white";
+                ctx.font = "bold 14px Arial";
+                ctx.fillText(prizes[i], center - 30, 5);
+                ctx.restore();
+            }
+        }
+
+        drawWheel();
+
+        // Bonus Action (111)
+        couponInput.addEventListener('input', (e) => {
+            if (e.target.value === '111') {
+                window.location.href = "http://www.digitalwayclass.com";
+            }
+        });
+
+        spinBtn.addEventListener('click', async () => {
+            const code = couponInput.value.trim();
+            if (!code) {
+                showMessage("ကျေးဇူးပြု၍ Code အရင်ထည့်ပါ");
+                return;
+            }
+
+            spinBtn.disabled = true;
+            showMessage("Code ကို စစ်ဆေးနေပါသည်...");
+
+            try {
+                // cache ပြဿနာမရှိအောင် timestamp ထည့်ပို့သည်
+                const response = await fetch(`${SCRIPT_URL}?action=validate&code=${code}&t=${Date.now()}`);
+                const result = await response.json();
+
+                if (result.success) {
+                    showMessage("စစ်ဆေးမှုအောင်မြင်သည်... ကံစမ်းနေပါသည်");
+                    startSpin(code);
+                } else {
+                    showMessage(result.message);
+                    spinBtn.disabled = false;
+                }
+            } catch (error) {
+                showMessage("Server နှင့် ချိတ်ဆက်၍မရပါ (URL မှန်မမှန် သို့မဟုတ် Deployment အဆင့်များကို ပြန်စစ်ပါ)");
+                spinBtn.disabled = false;
+            }
+        });
+
+        function startSpin(code) {
+            // လှည့်သည့်အခါတိုင်း "ဗလာ" ကျအောင် လုပ်ခြင်း (Index 0)
+            const targetPrizeIndex = 0; 
+            const extraSpins = 8 + Math.floor(Math.random() * 5);
+            const targetRotation = (extraSpins * 360) + (360 - (targetPrizeIndex * (360/numPrizes))) - (360/numPrizes/2);
+            
+            canvas.style.transform = `rotate(${targetRotation}deg)`;
+            
+            setTimeout(async () => {
+                const prize = prizes[targetPrizeIndex];
+                
+                try {
+                    // Result သိမ်းဆည်းခြင်း
+                    await fetch(`${SCRIPT_URL}?action=save&code=${code}&prize=${prize}&t=${Date.now()}`);
+                    showResult(prize);
+                } catch (e) {
+                    showResult(prize);
+                }
+                
+                spinBtn.disabled = false;
+            }, 5000);
+        }
+
+        function showResult(prize) {
+            const isLose = prize === "ဗလာ";
+            const popupTitle = document.getElementById('popupTitle');
+            const popupMsg = document.getElementById('popupMsg');
+            
+            if (isLose) {
+                popupTitle.innerText = "နောက်တစ်ကြိမ် ကံထူးနိုင်ပါစေ";
+                popupMsg.innerText = "ဗလာ ဖြစ်နေပါတယ်။ နောက်တစ်ကြိမ် ထပ်မံ ကြိုးစားကြည့်ပါ။";
+            } else {
+                popupTitle.innerText = "ဂုဏ်ယူပါတယ်!";
+                popupMsg.innerText = `သင်သည် ${prize} ဆုကို ရရှိသွားပါပြီ။`;
+                triggerFirecrackers();
+            }
+
+            document.getElementById('overlay').style.display = 'block';
+            document.getElementById('popup').style.display = 'block';
+        }
+
+        function triggerFirecrackers() {
+            const duration = 4 * 1000;
+            const end = Date.now() + duration;
+
+            (function frame() {
+                confetti({ particleCount: 10, angle: 60, spread: 55, origin: { x: 0 }, colors: ['#ffd700', '#ff0000'] });
+                confetti({ particleCount: 10, angle: 120, spread: 55, origin: { x: 1 }, colors: ['#ffd700', '#ff0000'] });
+                if (Date.now() < end) requestAnimationFrame(frame);
+            }());
+        }
+
+        function closePopup() {
+            document.getElementById('overlay').style.display = 'none';
+            document.getElementById('popup').style.display = 'none';
+            couponInput.value = "";
+            showMessage("");
+        }
+
+        function showMessage(msg) {
+            statusMsg.innerText = msg;
+        }
+    </script>
+</body>
+</html>
